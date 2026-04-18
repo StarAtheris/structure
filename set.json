@@ -1,0 +1,68 @@
+{
+  "code": "aisc360-16",
+  "cases": [
+    {
+      "id": "COLUMNA_ESQUINA_P1",
+      "check": "compression",
+      "profile": "W12x65",
+      "material": "A992",
+      "member": {
+        "area": "12300 mm^2",
+        "k_length": "4.2 m",
+        "radius_of_gyration": "89 mm"
+      },
+      "demand": {
+        "axial_demand": "1850 kN"
+      }
+    },
+    {
+      "id": "VIGA_PUENTE_GRUA",
+      "check": "flexure_shear",
+      "profile": "W18x50",
+      "material": "A572_Gr50",
+      "member": {
+        "section_family": "W",
+        "plastic_modulus": "1250000 mm^3",
+        "elastic_section_modulus": "1020000 mm^3",
+        "radius_of_gyration_y": "40 mm",
+        "unbraced_length": "5.5 m",
+        "web_area": "4900 mm^2",
+        "c_b": 1.14,
+        "flange_slenderness": 8.5,
+        "web_slenderness": 70
+      },
+      "demand": {
+        "moment_z": "210 kN*m",
+        "shear_y": "145 kN"
+      }
+    },
+    {
+      "id": "PORTICO_PRINCIPAL_A1",
+      "check": "combined_axial_flexure",
+      "profile": "W14x90",
+      "material": "A992",
+      "member": {
+        "area": "17100 mm^2",
+        "k_length": "3.8 m",
+        "radius_of_gyration": "94 mm",
+        "section_family": "W",
+        "plastic_modulus": "1400000 mm^3",
+        "elastic_section_modulus": "1120000 mm^3",
+        "radius_of_gyration_y": "48 mm",
+        "unbraced_length": "3.8 m",
+        "web_area": "5200 mm^2",
+        "c_b": 1.1,
+        "flange_slenderness": 9.0,
+        "web_slenderness": 72,
+        "plastic_modulus_minor": "520000 mm^3",
+        "elastic_section_modulus_minor": "430000 mm^3",
+        "radius_of_gyration_y_minor": "31 mm"
+      },
+      "demand": {
+        "pu": "1100 kN",
+        "moment_z": "320 kN*m",
+        "moment_y": "45 kN*m"
+      }
+    }
+  ]
+}

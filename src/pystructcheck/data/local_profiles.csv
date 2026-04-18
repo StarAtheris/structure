@@ -1,0 +1,4 @@
+designation,profile_family,area_mm2,depth_mm,source
+W12x26,W,4910,311,AISC Shapes Database
+IPE300,IPE,5380,300,European Standard Catalog
+PHR200x75,PHR,2650,200,Local Colombian Catalog

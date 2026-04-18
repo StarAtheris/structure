@@ -1,0 +1,37 @@
+{
+  "generated_at_utc": "2026-04-18T20:28:19+00:00",
+  "basis": {
+    "cases": 10000,
+    "repeats": 1,
+    "unit_system": "si",
+    "target_runtime_ms": 120000.0
+  },
+  "candidate_count": 2,
+  "recommended": {
+    "chunk_size": 500,
+    "max_workers": 4
+  },
+  "best_candidate": {
+    "chunk_size": 500,
+    "max_workers": 4,
+    "avg_elapsed_ms": 59502.97,
+    "avg_throughput_cases_per_sec": 168.071,
+    "target_met": true
+  },
+  "candidates": [
+    {
+      "chunk_size": 500,
+      "max_workers": 4,
+      "avg_elapsed_ms": 59502.97,
+      "avg_throughput_cases_per_sec": 168.071,
+      "target_met": true
+    },
+    {
+      "chunk_size": 500,
+      "max_workers": 2,
+      "avg_elapsed_ms": 61211.769,
+      "avg_throughput_cases_per_sec": 163.385,
+      "target_met": true
+    }
+  ]
+}

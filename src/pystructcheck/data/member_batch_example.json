@@ -1,0 +1,79 @@
+{
+  "code": "aisc360-16",
+  "cases": [
+    {
+      "id": "T-01",
+      "check": "tension",
+      "material": "A36",
+      "member": {
+        "gross_area": 3200,
+        "net_area": 2800,
+        "effective_net_factor": 0.9
+      },
+      "demand": {
+        "tensile_demand": 380
+      }
+    },
+    {
+      "id": "C-01",
+      "check": "compression",
+      "material": "A992",
+      "member": {
+        "area": 7600,
+        "k_length": 3200,
+        "radius_of_gyration": 72
+      },
+      "demand": {
+        "axial_demand": 950
+      }
+    },
+    {
+      "id": "F-01",
+      "check": "flexure_shear",
+      "material": "A992",
+      "member": {
+        "section_family": "W",
+        "plastic_modulus": 1250000,
+        "elastic_section_modulus": 1020000,
+        "radius_of_gyration_y": 40,
+        "unbraced_length": 3600,
+        "web_area": 4900,
+        "c_b": 1.1,
+        "flange_slenderness": 8.5,
+        "web_slenderness": 70
+      },
+      "demand": {
+        "moment_demand": 180,
+        "shear_demand": 420
+      }
+    },
+    {
+      "id": "PM-01",
+      "check": "combined_axial_flexure",
+      "material": "A992",
+      "profile": "W14x30",
+      "member": {
+        "area": 5680,
+        "k_length": 3200,
+        "radius_of_gyration": 72,
+        "section_family": "W",
+        "plastic_modulus": 1250000,
+        "elastic_section_modulus": 1020000,
+        "radius_of_gyration_y": 40,
+        "unbraced_length": 3600,
+        "web_area": 4900,
+        "c_b": 1.1,
+        "flange_slenderness": 8.5,
+        "web_slenderness": 70,
+        "plastic_modulus_minor": 450000,
+        "elastic_section_modulus_minor": 370000,
+        "radius_of_gyration_y_minor": 28
+      },
+      "demand": {
+        "axial_demand": 900,
+        "moment_demand": 120,
+        "moment_demand_minor": 40
+      }
+    }
+  ]
+}

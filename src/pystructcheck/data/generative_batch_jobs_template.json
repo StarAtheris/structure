@@ -1,0 +1,45 @@
+{
+  "defaults": {
+    "input_format": "dxf",
+    "layer": "Estructura_Principal",
+    "merge_tolerance": 0.001,
+    "population": 100,
+    "generations": 50,
+    "mutation_rate": 0.1,
+    "parallel_workers": 4,
+    "objective_weights": {
+      "weight": 1.0,
+      "cost": 0.25,
+      "co2": 0.15
+    },
+    "cache_path": "out/cache/generative_cache.sqlite"
+  },
+  "jobs": [
+    {
+      "job_id": "warehouse_roof",
+      "model_path": "models/warehouse_roof.dxf",
+      "profiles": "src/pystructcheck/data/generative_profiles_3d_template.json",
+      "supports": "src/pystructcheck/data/generative_supports_template.json",
+      "loads": "src/pystructcheck/data/generative_loads_template.json",
+      "output": "out/jobs/warehouse_roof_result.json",
+      "traceability_output": "out/jobs/warehouse_roof_traceability.json",
+      "audit_output": "out/jobs/warehouse_roof_audit.json",
+      "reliability_samples": 120,
+      "sensitivity_top_k": 12,
+      "seed": 2026
+    },
+    {
+      "job_id": "office_frame",
+      "model_path": "models/office_frame.dxf",
+      "profiles": "src/pystructcheck/data/generative_profiles_3d_template.json",
+      "supports": "src/pystructcheck/data/generative_supports_template.json",
+      "loads": "src/pystructcheck/data/generative_loads_template.json",
+      "output": "out/jobs/office_frame_result.json",
+      "traceability_output": "out/jobs/office_frame_traceability.json",
+      "audit_output": "out/jobs/office_frame_audit.json",
+      "reliability_samples": 80,
+      "sensitivity_top_k": 8,
+      "seed": 2027
+    }
+  ]
+}

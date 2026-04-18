@@ -1,0 +1,16 @@
+[
+  {
+    "designation": "PHR250x80",
+    "profile_family": "PHR",
+    "area_mm2": 3150,
+    "depth_mm": 250,
+    "source": "User custom catalog"
+  },
+  {
+    "designation": "SW500x250x12x20",
+    "profile_family": "WS",
+    "area_mm2": 18400,
+    "depth_mm": 500,
+    "source": "User custom catalog"
+  }
+]

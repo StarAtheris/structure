@@ -1,0 +1,7 @@
+designation,profile_family,area_mm2,depth_mm,source,catalog
+W12x26,W,4910,311,AISC Shapes Database,AISC
+W14x30,W,5680,353,AISC Shapes Database,AISC
+L4x4x3/8,L,1830,102,AISC Shapes Database,AISC
+L6x4x1/2,L,3090,152,AISC Shapes Database,AISC
+C9x13.4,C,2540,229,AISC Shapes Database,AISC
+C12x20.7,C,3930,305,AISC Shapes Database,AISC

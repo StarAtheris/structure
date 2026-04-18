@@ -1,0 +1,33 @@
+{
+  "code": "aisc360-16",
+  "cases": [
+    {
+      "id": "VIGA_01",
+      "check": "tension",
+      "profile": "W12x26",
+      "material": "A992",
+      "member": {
+        "gross_area": "3200 mm^2",
+        "net_area": "2800 mm^2",
+        "effective_net_factor": 0.9
+      },
+      "demand": {
+        "tensile_demand": "380 kN"
+      }
+    },
+    {
+      "id": "COLUMNA_01",
+      "check": "compression",
+      "profile": "W10x49",
+      "material": "A992",
+      "member": {
+        "area": "7600 mm^2",
+        "k_length": "3.5 m",
+        "radius_of_gyration": "72 mm"
+      },
+      "demand": {
+        "axial_demand": "1200 kN"
+      }
+    }
+  ]
+}

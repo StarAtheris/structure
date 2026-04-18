@@ -1,0 +1,47 @@
+[
+  {
+    "name": "WIDE_HEAVY",
+    "area": 0.018,
+    "inertia_y": 9.0e-5,
+    "inertia_z": 4.0e-5,
+    "torsional_constant": 2.5e-4,
+    "section_modulus_y": 1.8e-3,
+    "section_modulus_z": 8.0e-4,
+    "density": 7850.0,
+    "cost_per_kg": 1.4,
+    "co2_per_kg": 1.9,
+    "yield_stress": 355000000.0,
+    "elastic_modulus": 210000000000.0,
+    "shear_modulus": 80000000000.0
+  },
+  {
+    "name": "WIDE_MEDIUM",
+    "area": 0.012,
+    "inertia_y": 4.5e-5,
+    "inertia_z": 2.2e-5,
+    "torsional_constant": 1.2e-4,
+    "section_modulus_y": 9.0e-4,
+    "section_modulus_z": 4.4e-4,
+    "density": 7850.0,
+    "cost_per_kg": 1.2,
+    "co2_per_kg": 1.8,
+    "yield_stress": 355000000.0,
+    "elastic_modulus": 210000000000.0,
+    "shear_modulus": 80000000000.0
+  },
+  {
+    "name": "WIDE_LIGHT",
+    "area": 0.008,
+    "inertia_y": 1.6e-5,
+    "inertia_z": 8.0e-6,
+    "torsional_constant": 4.0e-5,
+    "section_modulus_y": 3.2e-4,
+    "section_modulus_z": 1.6e-4,
+    "density": 7850.0,
+    "cost_per_kg": 1.0,
+    "co2_per_kg": 1.7,
+    "yield_stress": 355000000.0,
+    "elastic_modulus": 210000000000.0,
+    "shear_modulus": 80000000000.0
+  }
+]

@@ -1,0 +1,6 @@
+designation,profile_family,area_mm2,depth_mm,source,catalog
+PHR200x75,PHR,2650,200,Local Colombian Catalog,NSR-10 Local
+PHR150x50,PHR,1900,150,Local Colombian Catalog,NSR-10 Local
+SW300x150x8x12,WS,7020,300,Local Welded Section Practice,NSR-10 Local
+SW400x200x10x16,WS,12580,400,Local Welded Section Practice,NSR-10 Local
+IPE300,IPE,5380,300,Regional Imported Catalog,NSR-10 Local

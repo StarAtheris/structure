@@ -1,0 +1,25 @@
+{
+  "total_cases": 10000,
+  "repeats": 1,
+  "unit_system": "si",
+  "chunk_size": 500,
+  "max_workers": 4,
+  "target_runtime_ms": 120000.0,
+  "summary": {
+    "avg_elapsed_ms": 71799.127,
+    "min_elapsed_ms": 71799.127,
+    "max_elapsed_ms": 71799.127,
+    "avg_throughput_cases_per_sec": 139.288,
+    "target_met": true
+  },
+  "measurements": [
+    {
+      "attempt": 1,
+      "elapsed_ms": 71799.127,
+      "throughput_cases_per_sec": 139.288,
+      "failed_cases": 0,
+      "not_passing_cases": 0,
+      "run_id": "BENCH-10K-01"
+    }
+  ]
+}

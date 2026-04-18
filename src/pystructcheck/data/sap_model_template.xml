@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Model>
+  <Nodes>
+    <Node id="N1" x="0.0" y="0.0" z="0.0" />
+    <Node id="N2" x="6.0" y="0.0" z="0.0" />
+    <Node id="N3" x="0.0" y="4.0" z="0.0" />
+    <Node id="N4" x="6.0" y="4.0" z="0.0" />
+  </Nodes>
+  <Frames>
+    <Frame id="E1" i="N1" j="N2" />
+    <Frame id="E2" i="N3" j="N4" />
+    <Frame id="E3" i="N1" j="N3" />
+    <Frame id="E4" i="N2" j="N4" />
+  </Frames>
+</Model>
