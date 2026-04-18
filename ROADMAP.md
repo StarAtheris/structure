@@ -12,7 +12,7 @@ Fecha base: 18-04-2026
 | Tipado (MyPy en src) | OK (incluye generative_pipeline) |
 | Pruebas unitarias | 134 pruebas OK |
 | Cobertura core (gate CI) | 88.02% |
-| Cobertura global del paquete | 85.84% |
+| Cobertura global del paquete | 85.91% |
 | API v1 | Operativa con versionado y correlacion |
 | Benchmark 10k casos | Objetivo <120s cumplido |
 
@@ -23,7 +23,7 @@ Fecha base: 18-04-2026
 | Nucleo de calculo estructural | 80% | En curso | Alta |
 | API y contratos funcionales | 65% | En curso | Alta |
 | Seguridad productiva | 90% | En curso (hardening base + JWT/rotacion + perfiles seguros por entorno + limites/timeout batch) | Critica |
-| Calidad integral del paquete | 86% | En curso (QLT-01/02/03/04 cerrados) | Alta |
+| Calidad integral del paquete | 90% | En curso (QLT-01/02/03/04/06 cerrados) | Alta |
 | Rendimiento y escalabilidad | 50% | En curso | Alta |
 | Observabilidad operativa | 45% | En curso | Media-alta |
 | Interoperabilidad robusta | 40% | En curso | Media-alta |
@@ -44,7 +44,7 @@ Fecha base: 18-04-2026
 | QLT-03 | Agregar pruebas de serviceability, fatigue, critical block path y weight optimizer | Alto | Medio | Alta | Completado (iteracion base) |
 | QLT-04 | Incluir modulo generative_pipeline en el scope de MyPy | Alto | Alto | Alta | Completado (mypy src incluye modulo) |
 | QLT-05 | Expandir reglas Ruff gradualmente (F completo, simplificaciones, orden imports) | Medio | Medio | Alta | Pendiente |
-| QLT-06 | Normalizar taxonomia de errores de API y batch con codigos consistentes | Medio | Medio | Alta | Pendiente |
+| QLT-06 | Normalizar taxonomia de errores de API y batch con codigos consistentes | Medio | Medio | Alta | Completado (matriz canonica publicada en /checks) |
 | PERF-01 | Opcion ProcessPool para cargas CPU-bound en batch/GA | Alto | Medio | Alta | Pendiente |
 | PERF-02 | Integrar benchmark matrix en CI (no solo local) | Alto | Medio | Alta | Pendiente |
 | PERF-03 | Cache de catalogos y cargas de perfiles/materiales | Medio | Bajo | Media-alta | Pendiente |
@@ -145,6 +145,7 @@ Meta de cierre:
 - Limites operativos configurables para member-batch (casos maximos, chunk_size maximo y max_workers maximo).
 - Perfiles de seguridad por entorno (development/staging/production) con defaults operativos endurecidos fuera de desarrollo.
 - `/api/v1/metrics` expone snapshot de `security_policy` efectivo para verificacion operativa.
+- Taxonomia de errores normalizada en matriz canonica (`error_code_matrix`) publicada por `GET /api/v1/checks`.
 - Cobertura de pruebas para CLI principal y member CLI.
 - Cobertura de pruebas para serviceability, fatigue, critical block path y weight optimizer.
 - Pruebas de utilidades de seguridad y entrypoint de paquete (__main__).
@@ -160,8 +161,8 @@ Meta de cierre:
 
 ### Siguiente (inmediato)
 
-- Endurecer reglas de lint (QLT-05) y taxonomia de errores API/batch (QLT-06).
-- Cerrar normalizacion completa de codigos de error API/member-batch (QLT-06) con matriz de mapeo por familia.
+- Endurecer reglas de lint (QLT-05).
+- Consolidar endurecimiento de lint (QLT-05) con activacion gradual y remediacion incremental.
 - Refactor inicial de API y member_batch para reducir acoplamiento.
 
 ### Backlog estrategico
@@ -174,7 +175,7 @@ Meta de cierre:
 
 | KPI | Base | Meta 60 dias | Meta 90 dias |
 |---|---:|---:|---:|
-| Cobertura global paquete | 85.84% | >= 82% | >= 85% |
+| Cobertura global paquete | 85.91% | >= 82% | >= 85% |
 | Cobertura core | 88.02% | >= 87% | >= 88% |
 | Runtime 10k casos | 59.5s-71.8s | <= 45s | <= 30s |
 | Error rate batch | Bajo (sin SLO formal) | <= 1.0% | <= 0.5% |

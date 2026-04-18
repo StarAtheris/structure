@@ -228,6 +228,7 @@ Contract compatibility:
 - Current contract version: 2026-04-v1
 - Supported versions are returned by GET /api/v1/version and GET /api/v1/checks
 - Requests with unsupported contract_version return HTTP 422 with normalized error envelope
+- GET /api/v1/checks now includes `error_code_matrix` with the canonical error taxonomy for API and batch flows.
 
 Normalized API error envelope (HTTP 422 examples):
 
@@ -243,6 +244,17 @@ Normalized API error envelope (HTTP 422 examples):
 	}
 }
 ```
+
+Canonical error taxonomy (via `error_code_matrix`):
+
+- contract: `PSC-CONTRACT-001`
+- request_validation: `PSC-VAL-001`, `PSC-UNIT-001`, `PSC-REQ-001`, `PSC-REQ-002`
+- authentication: `PSC-AUTH-001`
+- rate_limit: `PSC-RATE-001`
+- connection_checks: `PSC-CHECK-001`, `PSC-CHECK-INPUT-001`
+- member_checks: `PSC-MEMBER-CHECK-001`, `PSC-MEMBER-CHECK-INPUT-001`
+- member_batch: `PSC-MEMBER-BATCH-INPUT-001`, `PSC-MEMBER-BATCH-LIMIT-001`, `PSC-MEMBER-BATCH-LIMIT-002`, `PSC-MEMBER-BATCH-LIMIT-003`, `PSC-TIME-001`
+- http_fallback: `PSC-HTTP-{status_code}`
 
 Member batch scalability request fields:
 

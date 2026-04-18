@@ -24,9 +24,11 @@ The format is inspired by Keep a Changelog and follows Semantic Versioning.
 - API member-batch timeout now maps to HTTP 408 (`PSC-TIME-001`) with structured timeout details.
 - Environment security profiles (`development`, `staging`, `production`) with profile-based defaults for payload/rate-limit/member-batch controls.
 - API metrics now expose effective `security_policy` snapshot for operational verification.
+- Error taxonomy normalized via central code matrix and published in `GET /api/v1/checks` as `error_code_matrix`.
+- Member-batch input validation errors now use canonical code `PSC-MEMBER-BATCH-INPUT-001`.
 - Security and batch regression tests expanded for member-batch limits and timeout handling.
 - MyPy scope now includes `src/pystructcheck/generative_pipeline.py` (removed from exclusion pattern).
-- Quality baseline update: unittest suite now runs 134 tests; core coverage is 88.02% and global package coverage is 85.84%.
+- Quality baseline update: unittest suite now runs 134 tests; core coverage is 88.02% and global package coverage is 85.91%.
 
 ## [0.3.0] - 2026-04-18
 
