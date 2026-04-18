@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 
 from pystructcheck import run_member_batch
-from pystructcheck.member_batch import load_member_batch_runtime_profile
+from pystructcheck.member_batch import MemberBatchTimeoutError, load_member_batch_runtime_profile
 
 
 class MemberBatchExecutionTest(unittest.TestCase):
@@ -276,6 +276,27 @@ class MemberBatchExecutionTest(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "chunk_size must be >= 1"):
             run_member_batch(payload, chunk_size=0)
+
+    def test_batch_timeout_raises_when_runtime_budget_is_exceeded(self) -> None:
+        """A tiny runtime budget should abort execution with timeout error."""
+        payload = {
+            "cases": [
+                {
+                    "id": "T-TIMEOUT-01",
+                    "check": "tension",
+                    "material": "A36",
+                    "member": {
+                        "gross_area": 3000,
+                        "net_area": 2600,
+                        "effective_net_factor": 0.9,
+                    },
+                    "demand": {"tensile_demand": 350},
+                }
+            ]
+        }
+
+        with self.assertRaisesRegex(MemberBatchTimeoutError, "exceeded timeout"):
+            run_member_batch(payload, max_duration_seconds=1e-9)
 
     def test_runtime_profile_loader_returns_valid_controls(self) -> None:
         """Packaged runtime profile should provide positive chunk/worker controls."""

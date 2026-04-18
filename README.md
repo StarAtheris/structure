@@ -270,7 +270,26 @@ Observability and tracing:
 
 - Any request may include X-Correlation-ID header; if omitted, API generates one.
 - API responses echo X-Correlation-ID in headers and include correlation_id in JSON envelopes.
-- GET /api/v1/metrics provides a basic operational dashboard with request counts, error rates and latency summaries.
+- GET /api/v1/metrics provides a basic operational dashboard with request counts, error rates, latency summaries, and effective security policy values.
+
+Security deployment profiles:
+
+- The API resolves an effective security profile from `PYSTRUCTCHECK_SECURITY_PROFILE` (or infers it from `PYSTRUCTCHECK_ENV`).
+- Supported profiles: `development`, `staging`, `production`.
+- Profile defaults are intentionally stricter outside development:
+	- development: rate limit disabled (0/min), 10 MB payload, batch timeout 120s.
+	- staging: 120 req/min, 8 MB payload, batch timeout 90s.
+	- production: 60 req/min, 5 MB payload, batch timeout 60s.
+
+Operational override environment variables:
+
+- `PYSTRUCTCHECK_MAX_PAYLOAD_BYTES`
+- `PYSTRUCTCHECK_RATE_LIMIT_PER_MINUTE`
+- `PYSTRUCTCHECK_MAX_BATCH_CASES`
+- `PYSTRUCTCHECK_MAX_BATCH_CHUNK_SIZE`
+- `PYSTRUCTCHECK_MAX_BATCH_WORKERS`
+- `PYSTRUCTCHECK_BATCH_TIMEOUT_SECONDS`
+- `PYSTRUCTCHECK_REQUIRE_AUTH_IN_PROD`
 
 Interactive docs:
 

@@ -24,17 +24,19 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Literal, Mapping, Sequence, overload
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy.spatial import cKDTree
 
+ezdxf: Any
 if importlib.util.find_spec("ezdxf") is not None:  # pragma: no cover - optional dependency path
     ezdxf = importlib.import_module("ezdxf")
 else:  # pragma: no cover - optional dependency path
     ezdxf = None
 
+ifcopenshell: Any
 if importlib.util.find_spec("ifcopenshell") is not None:  # pragma: no cover - optional dependency path
     ifcopenshell = importlib.import_module("ifcopenshell")
 else:  # pragma: no cover - optional dependency path
@@ -632,6 +634,26 @@ class BIM_Parser:
             source_format="sap_xml",
             source_file=file_path,
         )
+
+    @overload
+    def merge_nodes(
+        self,
+        points: NDArray[np.float64],
+        connectivity: NDArray[np.int64],
+        *,
+        tolerance: float,
+        return_point_mapping: Literal[False] = False,
+    ) -> tuple[NDArray[np.float64], NDArray[np.int64]]: ...
+
+    @overload
+    def merge_nodes(
+        self,
+        points: NDArray[np.float64],
+        connectivity: NDArray[np.int64],
+        *,
+        tolerance: float,
+        return_point_mapping: Literal[True],
+    ) -> tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64]]: ...
 
     def merge_nodes(
         self,

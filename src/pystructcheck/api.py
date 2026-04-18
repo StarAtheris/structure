@@ -5,9 +5,11 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import re
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version as package_version
+from pathlib import Path
 from threading import Lock
 from time import perf_counter
 from typing import Any
@@ -22,8 +24,22 @@ from .catalogs import LocalProfileCatalog
 from .checks import Bolt, CheckerFactory, Material, Plate, Weld
 from .checks import ColumnBasePlate, EndPlateConnection
 from .materials import SteelMaterialLibrary
-from .member_batch import MemberBatchInputError, load_member_batch_runtime_profile, run_member_batch
+from .member_batch import (
+    MemberBatchInputError,
+    MemberBatchTimeoutError,
+    load_member_batch_runtime_profile,
+    run_member_batch,
+)
 from .models import SteelMaterialModel
+from .security import (
+    ApiSecuritySettings,
+    JwtValidationError,
+    SecurityPathError,
+    SlidingWindowRateLimiter,
+    parse_allowed_roots,
+    resolve_safe_path,
+    validate_jwt_token,
+)
 from .units import UnitSystem, parse_unit_system, unit_set_for, ureg
 
 PACKAGE_NAME = "pystructcheck"
@@ -47,6 +63,25 @@ _API_METRICS: dict[str, Any] = {
     "total_latency_ms": 0.0,
     "endpoints": {},
 }
+_BODY_METHODS = frozenset({"POST", "PUT", "PATCH"})
+
+_ERROR_CODE_CONTRACT_UNSUPPORTED = "PSC-CONTRACT-001"
+_ERROR_CODE_REQUEST_VALIDATION = "PSC-VAL-001"
+_ERROR_CODE_INVALID_UNIT_SYSTEM = "PSC-UNIT-001"
+_ERROR_CODE_INVALID_CONTENT_LENGTH = "PSC-REQ-001"
+_ERROR_CODE_PAYLOAD_TOO_LARGE = "PSC-REQ-002"
+_ERROR_CODE_AUTH_REQUIRED = "PSC-AUTH-001"
+_ERROR_CODE_RATE_LIMIT_EXCEEDED = "PSC-RATE-001"
+_ERROR_CODE_CHECK_UNSUPPORTED = "PSC-CHECK-001"
+_ERROR_CODE_CHECK_INPUT = "PSC-CHECK-INPUT-001"
+_ERROR_CODE_MEMBER_CHECK_UNSUPPORTED = "PSC-MEMBER-CHECK-001"
+_ERROR_CODE_MEMBER_CHECK_INPUT = "PSC-MEMBER-CHECK-INPUT-001"
+_ERROR_CODE_MEMBER_BATCH_INPUT = "PSC-MEMBER-BATCH-INPUT-001"
+_ERROR_CODE_MEMBER_BATCH_LIMIT_CASES = "PSC-MEMBER-BATCH-LIMIT-001"
+_ERROR_CODE_MEMBER_BATCH_LIMIT_WORKERS = "PSC-MEMBER-BATCH-LIMIT-002"
+_ERROR_CODE_MEMBER_BATCH_LIMIT_CHUNK = "PSC-MEMBER-BATCH-LIMIT-003"
+_ERROR_CODE_TIMEOUT = "PSC-TIME-001"
+_ERROR_CODE_HTTP_PREFIX = "PSC-HTTP-"
 
 
 class ApiModel(BaseModel):
@@ -138,6 +173,7 @@ class ChecksDiscoveryResponse(ApiModel):
     member_check_endpoint: str
     member_batch_endpoint: str
     metrics_endpoint: str
+    error_code_matrix: dict[str, dict[str, str]]
 
 
 class ApiErrorDetail(ApiModel):
@@ -166,6 +202,7 @@ class ApiMetricsResponse(ApiModel):
     timestamp_utc: str
     runtime: dict[str, Any]
     endpoints: dict[str, dict[str, Any]]
+    security_policy: dict[str, Any]
 
 
 def _now_utc_iso() -> str:
@@ -186,6 +223,17 @@ def _request_correlation_id(request: Request) -> str | None:
         if normalized:
             return normalized
     return None
+
+
+def _allowed_input_roots() -> tuple[Path, ...]:
+    configured = parse_allowed_roots(os.getenv("PYSTRUCTCHECK_ALLOWED_PATHS"))
+    if configured:
+        return configured
+
+    return (
+        Path.cwd().resolve(strict=False),
+        Path(__file__).resolve().parent,
+    )
 
 
 def _log_api_event(event: str, **fields: Any) -> None:
@@ -261,6 +309,48 @@ def _api_metrics_snapshot() -> dict[str, Any]:
         }
 
 
+def _http_fallback_code(status_code: int) -> str:
+    return f"{_ERROR_CODE_HTTP_PREFIX}{status_code}"
+
+
+def _error_code_matrix() -> dict[str, dict[str, str]]:
+    return {
+        "contract": {
+            _ERROR_CODE_CONTRACT_UNSUPPORTED: "Contract version is unsupported.",
+        },
+        "request_validation": {
+            _ERROR_CODE_REQUEST_VALIDATION: "Request payload failed schema validation.",
+            _ERROR_CODE_INVALID_UNIT_SYSTEM: "Requested unit system is unsupported.",
+            _ERROR_CODE_INVALID_CONTENT_LENGTH: "Content-Length header is invalid.",
+            _ERROR_CODE_PAYLOAD_TOO_LARGE: "Payload exceeds configured maximum size.",
+        },
+        "authentication": {
+            _ERROR_CODE_AUTH_REQUIRED: "Authentication credentials are missing or invalid.",
+        },
+        "rate_limit": {
+            _ERROR_CODE_RATE_LIMIT_EXCEEDED: "Request throttled by rate-limit policy.",
+        },
+        "connection_checks": {
+            _ERROR_CODE_CHECK_UNSUPPORTED: "Requested connection check type is unsupported.",
+            _ERROR_CODE_CHECK_INPUT: "Connection check input payload is invalid.",
+        },
+        "member_checks": {
+            _ERROR_CODE_MEMBER_CHECK_UNSUPPORTED: "Requested member check type is unsupported.",
+            _ERROR_CODE_MEMBER_CHECK_INPUT: "Member check input payload is invalid.",
+        },
+        "member_batch": {
+            _ERROR_CODE_MEMBER_BATCH_INPUT: "Member-batch payload or configuration is invalid.",
+            _ERROR_CODE_MEMBER_BATCH_LIMIT_CASES: "Member-batch case count exceeds configured limit.",
+            _ERROR_CODE_MEMBER_BATCH_LIMIT_WORKERS: "Member-batch max_workers exceeds configured limit.",
+            _ERROR_CODE_MEMBER_BATCH_LIMIT_CHUNK: "Member-batch chunk_size exceeds configured limit.",
+            _ERROR_CODE_TIMEOUT: "Member-batch execution exceeded configured timeout.",
+        },
+        "http_fallback": {
+            _http_fallback_code(0).replace("0", "{status_code}"): "Fallback code for unclassified HTTP errors.",
+        },
+    }
+
+
 def _api_http_exception(
     *,
     status_code: int,
@@ -322,7 +412,7 @@ def _ensure_contract_version(contract_version: str) -> None:
 
     raise _api_http_exception(
         status_code=422,
-        code="PSC-CONTRACT-001",
+        code=_ERROR_CODE_CONTRACT_UNSUPPORTED,
         message=(
             f"Unsupported contract_version '{contract_version}'. "
             f"Supported values: {', '.join(SUPPORTED_CONTRACT_VERSIONS)}."
@@ -380,7 +470,275 @@ def _canonicalize_material_name(name: str) -> str:
 def _resolve_profile_catalog(profile_source: str | None) -> LocalProfileCatalog | None:
     if _is_missing(profile_source):
         return None
-    return LocalProfileCatalog.from_path(str(profile_source).strip())
+
+    safe_path = resolve_safe_path(
+        str(profile_source),
+        allowed_roots=_allowed_input_roots(),
+        field_name="profile_source",
+        must_exist=True,
+    )
+    return LocalProfileCatalog.from_path(safe_path)
+
+
+def _resolve_runtime_profile_source(runtime_profile_source: str | None) -> str | None:
+    if _is_missing(runtime_profile_source):
+        return None
+
+    safe_path = resolve_safe_path(
+        str(runtime_profile_source),
+        allowed_roots=_allowed_input_roots(),
+        field_name="runtime_profile_source",
+        must_exist=True,
+    )
+    return str(safe_path)
+
+
+def _extract_batch_case_count(payload: dict[str, Any]) -> int:
+    raw_cases: Any = payload.get("cases")
+    if (not isinstance(raw_cases, list) or not raw_cases) and isinstance(payload.get("payload"), dict):
+        nested_payload = payload.get("payload")
+        if isinstance(nested_payload, dict):
+            raw_cases = nested_payload.get("cases")
+
+    if isinstance(raw_cases, list):
+        return len(raw_cases)
+    return 0
+
+
+def _enforce_member_batch_limits(
+    request: MemberBatchApiRequest,
+    *,
+    security: ApiSecuritySettings,
+    resolved_chunk_size: int | None,
+    resolved_max_workers: int,
+) -> None:
+    total_cases = _extract_batch_case_count(request.payload)
+    if total_cases > security.max_batch_cases:
+        raise _api_http_exception(
+            status_code=422,
+            code=_ERROR_CODE_MEMBER_BATCH_LIMIT_CASES,
+            message=(
+                f"Batch case count exceeds configured limit ({total_cases} > "
+                f"{security.max_batch_cases})."
+            ),
+            details={"max_batch_cases": security.max_batch_cases, "requested_cases": total_cases},
+        )
+
+    if resolved_max_workers > security.max_batch_workers:
+        raise _api_http_exception(
+            status_code=422,
+            code=_ERROR_CODE_MEMBER_BATCH_LIMIT_WORKERS,
+            message=(
+                f"max_workers exceeds configured limit ({resolved_max_workers} > "
+                f"{security.max_batch_workers})."
+            ),
+            details={
+                "max_batch_workers": security.max_batch_workers,
+                "requested_max_workers": resolved_max_workers,
+            },
+        )
+
+    effective_chunk_size = total_cases if resolved_chunk_size is None else resolved_chunk_size
+    if effective_chunk_size > security.max_batch_chunk_size:
+        raise _api_http_exception(
+            status_code=422,
+            code=_ERROR_CODE_MEMBER_BATCH_LIMIT_CHUNK,
+            message=(
+                f"chunk_size exceeds configured limit ({effective_chunk_size} > "
+                f"{security.max_batch_chunk_size})."
+            ),
+            details={
+                "max_batch_chunk_size": security.max_batch_chunk_size,
+                "requested_chunk_size": effective_chunk_size,
+            },
+        )
+
+
+def _requires_api_key(path: str) -> bool:
+    return (
+        path.startswith(f"/api/{API_VERSION}/checks/")
+        or path.startswith(f"/api/{API_VERSION}/member-checks/")
+        or path == f"/api/{API_VERSION}/member-batch"
+        or path == f"/api/{API_VERSION}/metrics"
+    )
+
+
+def _is_rate_limited_path(path: str) -> bool:
+    if path in {f"/api/{API_VERSION}/health", f"/api/{API_VERSION}/version"}:
+        return False
+    return path.startswith(f"/api/{API_VERSION}/")
+
+
+def _request_client_identity(request: Request, *, security: ApiSecuritySettings) -> str:
+    jwt_claims = getattr(request.state, "jwt_claims", None)
+    if isinstance(jwt_claims, dict):
+        subject = str(jwt_claims.get("sub", "")).strip()
+        if subject:
+            return f"jwt:{subject}"
+
+    if security.api_key_enabled:
+        api_key = request.headers.get(security.api_key_header, "").strip()
+        if api_key:
+            return f"api-key:{api_key}"
+
+    forwarded_for = request.headers.get("X-Forwarded-For", "").strip()
+    if forwarded_for:
+        first_hop = forwarded_for.split(",", maxsplit=1)[0].strip()
+        if first_hop:
+            return f"ip:{first_hop}"
+
+    if request.client is not None and request.client.host:
+        return f"ip:{request.client.host}"
+
+    return "ip:unknown"
+
+
+def _enforce_request_size(request: Request, *, security: ApiSecuritySettings) -> None:
+    if request.method.upper() not in _BODY_METHODS:
+        return
+    if not request.url.path.startswith(f"/api/{API_VERSION}/"):
+        return
+
+    raw_content_length = request.headers.get("content-length")
+    if raw_content_length is None:
+        return
+
+    try:
+        content_length = int(raw_content_length)
+    except ValueError as exc:
+        raise _api_http_exception(
+            status_code=400,
+            code=_ERROR_CODE_INVALID_CONTENT_LENGTH,
+            message="Invalid Content-Length header.",
+        ) from exc
+
+    if content_length > security.max_payload_bytes:
+        raise _api_http_exception(
+            status_code=413,
+            code=_ERROR_CODE_PAYLOAD_TOO_LARGE,
+            message=(
+                f"Payload too large ({content_length} bytes). "
+                f"Maximum allowed: {security.max_payload_bytes} bytes."
+            ),
+            details={"max_payload_bytes": security.max_payload_bytes},
+        )
+
+
+def _authentication_details(security: ApiSecuritySettings) -> dict[str, Any]:
+    details: dict[str, Any] = {"methods": []}
+
+    if security.api_key_enabled:
+        details["methods"].append("api_key")
+        details["api_key_header"] = security.api_key_header
+
+    if security.jwt_enabled:
+        details["methods"].append("jwt")
+        details["jwt_header"] = security.jwt_header
+        details["jwt_prefix"] = security.jwt_prefix
+        details["jwt_algorithms"] = list(security.jwt_algorithms)
+
+    return details
+
+
+def _extract_jwt_token(request: Request, *, security: ApiSecuritySettings) -> str | None:
+    raw_auth = request.headers.get(security.jwt_header, "").strip()
+    if raw_auth == "":
+        return None
+
+    prefix = security.jwt_prefix.strip()
+    if prefix:
+        expected = f"{prefix} "
+        if not raw_auth.lower().startswith(expected.lower()):
+            raise _api_http_exception(
+                status_code=401,
+                code=_ERROR_CODE_AUTH_REQUIRED,
+                message="Missing or invalid authentication credentials.",
+                details={
+                    **_authentication_details(security),
+                    "reason": f"Expected authorization scheme '{prefix}'.",
+                },
+            )
+        token = raw_auth[len(expected) :].strip()
+        if token:
+            return token
+        raise _api_http_exception(
+            status_code=401,
+            code=_ERROR_CODE_AUTH_REQUIRED,
+            message="Missing or invalid authentication credentials.",
+            details={
+                **_authentication_details(security),
+                "reason": "JWT token value is missing.",
+            },
+        )
+
+    return raw_auth
+
+
+def _enforce_authentication(request: Request, *, security: ApiSecuritySettings) -> None:
+    if not security.auth_enabled:
+        return
+    if not _requires_api_key(request.url.path):
+        return
+
+    if security.api_key_enabled:
+        provided = request.headers.get(security.api_key_header, "").strip()
+        if provided == security.api_key:
+            return
+
+    if security.jwt_enabled:
+        token = _extract_jwt_token(request, security=security)
+        if token is not None:
+            try:
+                claims = validate_jwt_token(
+                    token,
+                    secrets=security.jwt_secrets,
+                    allowed_algorithms=security.jwt_algorithms,
+                    leeway_seconds=security.jwt_leeway_seconds,
+                )
+            except JwtValidationError as exc:
+                raise _api_http_exception(
+                    status_code=401,
+                    code=_ERROR_CODE_AUTH_REQUIRED,
+                    message="Missing or invalid authentication credentials.",
+                    details={
+                        **_authentication_details(security),
+                        "reason": str(exc),
+                    },
+                ) from exc
+
+            request.state.jwt_claims = claims
+            return
+
+    raise _api_http_exception(
+        status_code=401,
+        code=_ERROR_CODE_AUTH_REQUIRED,
+        message="Missing or invalid authentication credentials.",
+        details=_authentication_details(security),
+    )
+
+
+def _enforce_rate_limit(
+    request: Request,
+    *,
+    security: ApiSecuritySettings,
+    limiter: SlidingWindowRateLimiter | None,
+) -> None:
+    if limiter is None or not security.rate_limit_enabled:
+        return
+    if not _is_rate_limited_path(request.url.path):
+        return
+
+    identity = _request_client_identity(request, security=security)
+    bucket_key = f"{request.method.upper()}:{request.url.path}:{identity}"
+    if limiter.allow(bucket_key):
+        return
+
+    raise _api_http_exception(
+        status_code=429,
+        code=_ERROR_CODE_RATE_LIMIT_EXCEEDED,
+        message="Rate limit exceeded. Retry later.",
+        details={"rate_limit_per_minute": security.rate_limit_per_minute},
+    )
 
 
 def _resolve_material(raw: Any, *, default_stress_unit: str) -> Material:
@@ -745,6 +1103,13 @@ def _run_member_unit_check(
 
 def create_app() -> FastAPI:
     """Build API v1 application instance."""
+    security_settings = ApiSecuritySettings.from_env()
+    rate_limiter = (
+        SlidingWindowRateLimiter(max_requests=security_settings.rate_limit_per_minute)
+        if security_settings.rate_limit_enabled
+        else None
+    )
+
     app = FastAPI(
         title="PyStructCheck API",
         version=_resolve_package_version(),
@@ -766,6 +1131,34 @@ def create_app() -> FastAPI:
             method=request.method,
             path=request.url.path,
         )
+
+        try:
+            _enforce_request_size(request, security=security_settings)
+            _enforce_authentication(request, security=security_settings)
+            _enforce_rate_limit(request, security=security_settings, limiter=rate_limiter)
+        except HTTPException as exc:
+            detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
+            response = _build_error_response(
+                status_code=exc.status_code,
+                code=str(detail.get("code", _http_fallback_code(exc.status_code))),
+                message=str(detail.get("message", "Request rejected by security policy.")),
+                details=detail.get("details"),
+                correlation_id=correlation_id,
+            )
+            latency_ms = (perf_counter() - started_perf) * 1000.0
+            _record_api_metrics(path=request.url.path, status_code=exc.status_code, latency_ms=latency_ms)
+            _log_api_event(
+                "request_rejected",
+                correlation_id=correlation_id,
+                method=request.method,
+                path=request.url.path,
+                status_code=exc.status_code,
+                latency_ms=round(latency_ms, 3),
+                code=detail.get("code"),
+                reason=detail.get("message"),
+            )
+            response.headers["X-Correlation-ID"] = correlation_id
+            return response
 
         try:
             response = await call_next(request)
@@ -800,7 +1193,7 @@ def create_app() -> FastAPI:
     async def handle_request_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
         return _build_error_response(
             status_code=422,
-            code="PSC-VAL-001",
+            code=_ERROR_CODE_REQUEST_VALIDATION,
             message="Payload validation error.",
             details=exc.errors(),
             correlation_id=_request_correlation_id(request),
@@ -812,7 +1205,7 @@ def create_app() -> FastAPI:
         if isinstance(detail, dict):
             return _build_error_response(
                 status_code=exc.status_code,
-                code=str(detail.get("code", f"PSC-HTTP-{exc.status_code}")),
+                code=str(detail.get("code", _http_fallback_code(exc.status_code))),
                 message=str(detail.get("message", "Request failed.")),
                 details=detail.get("details"),
                 correlation_id=_request_correlation_id(request),
@@ -820,7 +1213,7 @@ def create_app() -> FastAPI:
 
         return _build_error_response(
             status_code=exc.status_code,
-            code=f"PSC-HTTP-{exc.status_code}",
+            code=_http_fallback_code(exc.status_code),
             message=str(detail),
             details=None,
             correlation_id=_request_correlation_id(request),
@@ -857,6 +1250,7 @@ def create_app() -> FastAPI:
             member_check_endpoint=f"/api/{API_VERSION}/member-checks/{{check_type}}",
             member_batch_endpoint=f"/api/{API_VERSION}/member-batch",
             metrics_endpoint=f"/api/{API_VERSION}/metrics",
+            error_code_matrix=_error_code_matrix(),
         )
 
     @app.get(f"/api/{API_VERSION}/metrics", response_model=ApiMetricsResponse)
@@ -868,6 +1262,7 @@ def create_app() -> FastAPI:
             timestamp_utc=_now_utc_iso(),
             runtime=snapshot["runtime"],
             endpoints=snapshot["endpoints"],
+            security_policy=security_settings.policy_snapshot(),
         )
 
     @app.post(f"/api/{API_VERSION}/checks/{{check_type}}", response_model=ApiExecutionResponse)
@@ -878,7 +1273,7 @@ def create_app() -> FastAPI:
         except ValueError as exc:
             raise _api_http_exception(
                 status_code=422,
-                code="PSC-UNIT-001",
+                code=_ERROR_CODE_INVALID_UNIT_SYSTEM,
                 message=str(exc),
             ) from exc
 
@@ -908,7 +1303,7 @@ def create_app() -> FastAPI:
                 available = ", ".join(CheckerFactory.available_checks())
                 raise _api_http_exception(
                     status_code=422,
-                    code="PSC-CHECK-001",
+                    code=_ERROR_CODE_CHECK_UNSUPPORTED,
                     message=f"Unsupported check '{check_type}'. Available checks: {available}.",
                     details={
                         "available_connection_checks": CheckerFactory.available_checks(),
@@ -919,7 +1314,7 @@ def create_app() -> FastAPI:
         except (ValueError, MemberBatchInputError) as exc:
             raise _api_http_exception(
                 status_code=422,
-                code="PSC-CHECK-INPUT-001",
+                code=_ERROR_CODE_CHECK_INPUT,
                 message=str(exc),
             ) from exc
 
@@ -936,12 +1331,20 @@ def create_app() -> FastAPI:
         try:
             resolved_chunk_size = request.chunk_size
             resolved_max_workers = request.max_workers
+            resolved_runtime_profile_source = _resolve_runtime_profile_source(request.runtime_profile_source)
             if request.use_runtime_profile:
-                runtime_profile = load_member_batch_runtime_profile(request.runtime_profile_source)
+                runtime_profile = load_member_batch_runtime_profile(resolved_runtime_profile_source)
                 if resolved_chunk_size is None:
                     resolved_chunk_size = runtime_profile.chunk_size
                 if request.max_workers == 1:
                     resolved_max_workers = runtime_profile.max_workers
+
+            _enforce_member_batch_limits(
+                request,
+                security=security_settings,
+                resolved_chunk_size=resolved_chunk_size,
+                resolved_max_workers=resolved_max_workers,
+            )
 
             report = run_member_batch(
                 request.payload,
@@ -951,11 +1354,22 @@ def create_app() -> FastAPI:
                 chunk_size=resolved_chunk_size,
                 max_workers=resolved_max_workers,
                 run_id=request.run_id or correlation_id,
+                max_duration_seconds=security_settings.batch_timeout_seconds,
             )
-        except (FileNotFoundError, MemberBatchInputError, ValueError) as exc:
+        except MemberBatchTimeoutError as exc:
+            raise _api_http_exception(
+                status_code=408,
+                code=_ERROR_CODE_TIMEOUT,
+                message="Member batch execution exceeded configured timeout.",
+                details={
+                    "timeout_seconds": security_settings.batch_timeout_seconds,
+                    "reason": str(exc),
+                },
+            ) from exc
+        except (FileNotFoundError, MemberBatchInputError, SecurityPathError, ValueError) as exc:
             raise _api_http_exception(
                 status_code=422,
-                code="PSC-MEMBER-BATCH-001",
+                code=_ERROR_CODE_MEMBER_BATCH_INPUT,
                 message=str(exc),
             ) from exc
 
@@ -973,7 +1387,7 @@ def create_app() -> FastAPI:
         if normalized_check not in MEMBER_UNIT_CHECKS:
             raise _api_http_exception(
                 status_code=422,
-                code="PSC-MEMBER-CHECK-001",
+                code=_ERROR_CODE_MEMBER_CHECK_UNSUPPORTED,
                 message=(
                     f"Unsupported member check '{check_type}'. "
                     f"Available checks: {', '.join(MEMBER_UNIT_CHECKS)}."
@@ -989,10 +1403,10 @@ def create_app() -> FastAPI:
                 request=request,
                 run_id=request.run_id or correlation_id,
             )
-        except (FileNotFoundError, MemberBatchInputError, ValueError) as exc:
+        except (FileNotFoundError, MemberBatchInputError, SecurityPathError, ValueError) as exc:
             raise _api_http_exception(
                 status_code=422,
-                code="PSC-MEMBER-CHECK-INPUT-001",
+                code=_ERROR_CODE_MEMBER_CHECK_INPUT,
                 message=str(exc),
             ) from exc
 

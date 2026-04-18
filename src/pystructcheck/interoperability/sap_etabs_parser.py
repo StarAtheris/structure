@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import re
-import xml.etree.ElementTree as et
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
+
+from defusedxml import ElementTree as safe_et
+from defusedxml.common import DefusedXmlException
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +23,7 @@ class SapEtabsParser:
     """Parse XML/RTF analysis outputs from SAP2000/ETABS."""
 
     _ID_CANDIDATES: tuple[str, ...] = ("element", "frame", "member", "id", "label", "object")
+    _MAX_XML_FILE_SIZE_BYTES: int = 10 * 1024 * 1024
 
     def _extract_numeric(self, raw_value: str) -> float | None:
         text = raw_value.strip().replace(",", "")
@@ -131,7 +134,17 @@ class SapEtabsParser:
             project-specific XML schemas in future iterations.
         """
         path = Path(file_path)
-        tree = et.parse(path)
+        if path.stat().st_size > self._MAX_XML_FILE_SIZE_BYTES:
+            raise ValueError(
+                "XML file exceeds size limit "
+                f"({self._MAX_XML_FILE_SIZE_BYTES} bytes): {path}"
+            )
+
+        try:
+            tree = safe_et.parse(path)
+        except (DefusedXmlException, safe_et.ParseError) as exc:
+            raise ValueError(f"Invalid or unsafe XML content: {path}") from exc
+
         root = tree.getroot()
 
         records: list[AnalysisRecord] = []

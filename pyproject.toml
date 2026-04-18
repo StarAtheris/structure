@@ -12,6 +12,7 @@ dependencies = [
     "numpy>=1.26",
     "pint>=0.24",
     "scipy>=1.11",
+    "defusedxml>=0.7.1",
 ]
 authors = [
     {name = "PyStructCheck Contributors"},
@@ -78,7 +79,7 @@ show_error_codes = true
 ignore_missing_imports = true
 warn_redundant_casts = true
 warn_unused_ignores = true
-exclude = "(^tests/|^src/pystructcheck/generative_pipeline.py$)"
+exclude = "(^tests/)"
 files = [
     "src",
 ]
@@ -89,11 +90,8 @@ omit = ["tests/*"]
 
 [tool.coverage.report]
 include = [
-    "src/pystructcheck/checks/*.py",
-    "src/pystructcheck/members/*.py",
-    "src/pystructcheck/member_batch.py",
-    "src/pystructcheck/api.py",
-    "src/pystructcheck/phase3/*.py",
+    "src/pystructcheck/*.py",
+    "src/pystructcheck/**/*.py",
 ]
 fail_under = 85
 show_missing = true

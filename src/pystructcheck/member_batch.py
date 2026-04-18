@@ -37,6 +37,10 @@ class MemberBatchInputError(ValueError):
     """Raised when JSON payload format is invalid for member batch execution."""
 
 
+class MemberBatchTimeoutError(TimeoutError):
+    """Raised when batch execution exceeds configured runtime budget."""
+
+
 @dataclass(frozen=True, slots=True)
 class MemberBatchCaseResult:
     """Single case execution result for batch workflows."""
@@ -79,6 +83,30 @@ class BatchRuntimeProfile:
 
 def _now_utc_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _normalize_timeout_seconds(raw_timeout: float | None) -> float | None:
+    if raw_timeout is None:
+        return None
+
+    timeout = float(raw_timeout)
+    if timeout <= 0.0:
+        raise MemberBatchInputError("max_duration_seconds must be > 0 when provided.")
+    return timeout
+
+
+def _enforce_timeout(*, started_perf: float, max_duration_seconds: float | None) -> None:
+    if max_duration_seconds is None:
+        return
+
+    elapsed_seconds = perf_counter() - started_perf
+    if elapsed_seconds <= max_duration_seconds:
+        return
+
+    raise MemberBatchTimeoutError(
+        "Batch execution exceeded timeout "
+        f"({max_duration_seconds:.3f}s, elapsed {elapsed_seconds:.3f}s)."
+    )
 
 
 def _normalize_run_id(run_id: str | None) -> str:
@@ -1008,6 +1036,7 @@ def run_member_batch(
     chunk_size: int | None = None,
     max_workers: int = 1,
     run_id: str | None = None,
+    max_duration_seconds: float | None = None,
 ) -> dict[str, Any]:
     """Execute member verification cases from a JSON-compatible payload.
 
@@ -1047,6 +1076,8 @@ def run_member_batch(
     active_run_id = _normalize_run_id(run_id)
     started_at_utc = _now_utc_iso()
     started_perf = perf_counter()
+    normalized_timeout_seconds = _normalize_timeout_seconds(max_duration_seconds)
+    _enforce_timeout(started_perf=started_perf, max_duration_seconds=normalized_timeout_seconds)
 
     scaling = _validate_scaling_controls(
         total_cases=len(raw_cases),
@@ -1096,10 +1127,12 @@ def run_member_batch(
 
     if scaling.max_workers == 1:
         for chunk_index, start in enumerate(range(0, len(prepared_cases), scaling.chunk_size), start=1):
+            _enforce_timeout(started_perf=started_perf, max_duration_seconds=normalized_timeout_seconds)
             chunk_started_perf = perf_counter()
             chunk = prepared_cases[start : start + scaling.chunk_size]
             chunk_results: list[MemberBatchCaseResult] = []
             for prepared_case in chunk:
+                _enforce_timeout(started_perf=started_perf, max_duration_seconds=normalized_timeout_seconds)
                 result_index, case_result = _process_single(prepared_case)
                 ordered_case_results[result_index] = case_result
                 chunk_results.append(case_result)
@@ -1118,10 +1151,12 @@ def run_member_batch(
     else:
         with ThreadPoolExecutor(max_workers=scaling.max_workers) as executor:
             for chunk_index, start in enumerate(range(0, len(prepared_cases), scaling.chunk_size), start=1):
+                _enforce_timeout(started_perf=started_perf, max_duration_seconds=normalized_timeout_seconds)
                 chunk_started_perf = perf_counter()
                 chunk = prepared_cases[start : start + scaling.chunk_size]
                 concurrent_chunk_results: list[MemberBatchCaseResult] = []
                 for result_index, case_result in executor.map(_process_single, chunk):
+                    _enforce_timeout(started_perf=started_perf, max_duration_seconds=normalized_timeout_seconds)
                     ordered_case_results[result_index] = case_result
                     concurrent_chunk_results.append(case_result)
 
